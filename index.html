@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>오늘의 급식 확인하기 🍴</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+        }
+
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 500px;
+            width: 100%;
+            background: var(--card-bg);
+            padding: 2rem;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 1.5rem;
+        }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 2rem;
+        }
+
+        input[type="date"] {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            outline: none;
+        }
+
+        button {
+            padding: 10px 20px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: #357abd;
+        }
+
+        #result {
+            margin-top: 20px;
+        }
+
+        .meal-card {
+            border-left: 5px solid var(--primary-color);
+            background: #f9f9f9;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 0 8px 8px 0;
+        }
+
+        .meal-type {
+            font-weight: bold;
+            font-size: 1.1rem;
+            color: var(--primary-color);
+            margin-bottom: 8px;
+        }
+
+        .dish-list {
+            line-height: 1.6;
+            color: #444;
+        }
+
+        .info-tag {
+            font-size: 0.85rem;
+            color: #888;
+            margin-top: 10px;
+        }
+
+        .loading { text-align: center; color: #666; }
+        .error { color: #e74c3c; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🍱 오늘의 급식</h1>
+    
+    <div class="search-box">
+        <input type="date" id="datePicker">
+        <button onclick="fetchMeal()">조회</button>
+    </div>
+
+    <div id="result">
+        <p style="text-align: center; color: #999;">날짜를 선택하고 조회 버튼을 눌러주세요.</p>
+    </div>
+</div>
+
+<script>
+    // 오늘 날짜로 기본값 설정 (YYYY-MM-DD 형식)
+    document.getElementById('datePicker').value = new Date().toISOString().substring(0, 10);
+
+    async function fetchMeal() {
+        const dateInput = document.getElementById('datePicker').value;
+        const formattedDate = dateInput.replace(/-/g, ''); // YYYYMMDD 형식으로 변환
+        const resultDiv = document.getElementById('result');
+
+        // API URL 설정 (사용자 제공 URL 기반)
+        const baseUrl = "https://open.neis.go.kr/hub/mealServiceDietInfo";
+        const params = new URLSearchParams({
+            ATPT_OFCDC_SC_CODE: "J10",
+            SD_SCHUL_CODE: "7751104",
+            MLSV_YMD: formattedDate
+        });
+
+        resultDiv.innerHTML = '<div class="loading">데이터를 불러오는 중...</div>';
+
+        try {
+            const response = await fetch(`${baseUrl}?${params.toString()}`);
+            const xmlText = await response.text();
+            
+            // XML 파싱 시작
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+            
+            // 에러 체크 (데이터가 없는 경우 등)
+            const rows = xmlDoc.getElementsByTagName("row");
+            
+            if (rows.length === 0) {
+                resultDiv.innerHTML = '<p class="error">해당 날짜에 급식 정보가 없습니다. 😅</p>';
+                return;
+            }
+
+            resultDiv.innerHTML = ''; // 초기화
+
+            // 데이터 반복 처리
+            Array.from(rows).forEach(row => {
+                const mealType = row.getElementsByTagName("MMEAL_SC_NM")[0].textContent; // 조식/중식/석식
+                const dishName = row.getElementsByTagName("DDISH_NM")[0].textContent.replace(/<br\/>/g, '<br>'); // 메뉴
+                const calorie = row.getElementsByTagName("CAL_INFO")[0].textContent; // 칼로리
+                
+                const card = document.createElement('div');
+                card.className = 'meal-card';
+                card.innerHTML = `
+                    <div class="meal-type">${mealType}</div>
+                    <div class="dish-list">${dishName}</div>
+                    <div class="info-tag">🔥 칼로리: ${calorie}</div>
+                `;
+                resultDiv.appendChild(card);
+            });
+
+        } catch (error) {
+            console.error(error);
+            resultDiv.innerHTML = '<p class="error">데이터를 가져오는데 실패했습니다. 네트워크 상태를 확인해주세요.</p>';
+        }
+    }
+</script>
+
+</body>
+</html>
